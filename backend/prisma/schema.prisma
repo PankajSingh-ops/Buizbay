@@ -1,0 +1,326 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── USER & AUTH ───────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String?
+  role         Role     @default(MEMBER)
+  plan         Plan     @default(FREE)
+  isVerified   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business      Business?
+  subscription  Subscription?
+
+  @@map("users")
+}
+
+model Business {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  name      String
+  logo      String?
+  gstNumber String?
+  pan       String?
+  address   String?
+  city      String?
+  state     String?
+  pincode   String?
+  currency  String   @default("INR")
+  timezone  String   @default("Asia/Kolkata")
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clients       Client[]
+  invoices      Invoice[]
+  teamMembers   TeamMember[]
+  documents     Document[]
+  appointments  Appointment[]
+
+  @@map("businesses")
+}
+
+// ─── CLIENTS ───────────────────────────────────────────
+
+model Client {
+  id         String       @id @default(cuid())
+  businessId String
+  name       String
+  email      String?
+  phone      String?
+  company    String?
+  address    String?
+  city       String?
+  gst        String?
+  notes      String?
+  tags       String[]
+  status     ClientStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoices     Invoice[]
+  appointments Appointment[]
+
+  @@map("clients")
+}
+
+// ─── INVOICES ──────────────────────────────────────────
+
+model Invoice {
+  id            String        @id @default(cuid())
+  businessId    String
+  clientId      String
+  invoiceNumber String
+  status        InvoiceStatus @default(DRAFT)
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime
+  subtotal      Float
+  taxRate       Float         @default(0)
+  taxAmount     Float         @default(0)
+  total         Float
+  notes         String?
+  pdfUrl        String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client        @relation(fields: [clientId], references: [id])
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Float
+  rate        Float
+  amount      Float
+  unit        String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  invoiceId   String
+  amount      Float
+  method      String?
+  razorpayId  String?
+  status      PaymentStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// ─── TEAM ──────────────────────────────────────────────
+
+model TeamMember {
+  id         String           @id @default(cuid())
+  businessId String
+  name       String
+  email      String?
+  phone      String?
+  role       String?
+  department String?
+  salary     Float?
+  joinDate   DateTime?
+  status     TeamMemberStatus @default(ACTIVE)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  attendance Attendance[]
+  payrolls   Payroll[]
+
+  @@map("team_members")
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  memberId   String
+  date       DateTime
+  status     AttendanceStatus @default(PRESENT)
+  checkIn    DateTime?
+  checkOut   DateTime?
+  workHours  Float?
+  notes      String?
+  createdAt  DateTime         @default(now())
+
+  member TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("attendance")
+}
+
+model Payroll {
+  id          String        @id @default(cuid())
+  memberId    String
+  month       Int
+  year        Int
+  baseSalary  Float
+  allowances  Float         @default(0)
+  deductions  Float         @default(0)
+  netSalary   Float
+  status      PayrollStatus @default(PENDING)
+  slipUrl     String?
+  createdAt   DateTime      @default(now())
+
+  member TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("payrolls")
+}
+
+// ─── DOCUMENTS ─────────────────────────────────────────
+
+model Document {
+  id         String       @id @default(cuid())
+  businessId String
+  clientId   String?
+  type       DocumentType @default(OTHER)
+  title      String
+  content    String?
+  fileUrl    String?
+  status     String?
+  signedAt   DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("documents")
+}
+
+// ─── APPOINTMENTS ──────────────────────────────────────
+
+model Appointment {
+  id         String            @id @default(cuid())
+  businessId String
+  clientId   String?
+  title      String
+  dateTime   DateTime
+  duration   Int               @default(30)
+  status     AppointmentStatus @default(SCHEDULED)
+  notes      String?
+  meetLink   String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client?  @relation(fields: [clientId], references: [id])
+
+  @@map("appointments")
+}
+
+// ─── SUBSCRIPTIONS ─────────────────────────────────────
+
+model Subscription {
+  id                String             @id @default(cuid())
+  userId            String             @unique
+  plan              Plan               @default(FREE)
+  status            SubscriptionStatus @default(ACTIVE)
+  razorpaySubId     String?
+  currentPeriodEnd  DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// ─── ENUMS ─────────────────────────────────────────────
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum TeamMemberStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LEAVE
+}
+
+enum PayrollStatus {
+  PENDING
+  PROCESSED
+  PAID
+}
+
+enum DocumentType {
+  NDA
+  PROPOSAL
+  AGREEMENT
+  INVOICE
+  OTHER
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  PAST_DUE
+}
